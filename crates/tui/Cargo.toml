@@ -1,0 +1,12 @@
+[package]
+name = "xyan-tui"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+crossterm.workspace = true
+ratatui.workspace = true
+textwrap.workspace = true
+unicode-width.workspace = true

@@ -1,0 +1,21 @@
+[package]
+name = "xyan-cli"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[[bin]]
+name = "xyan"
+path = "src/main.rs"
+
+[dependencies]
+xyan-config.workspace = true
+xyan-core.workspace = true
+xyan-llm.workspace = true
+xyan-state.workspace = true
+xyan-tui.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

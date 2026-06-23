@@ -1,0 +1,12 @@
+[package]
+name = "xyan-memory"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+chrono.workspace = true
+serde.workspace = true
+uuid.workspace = true
+xyan-state.workspace = true

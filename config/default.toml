@@ -1,0 +1,5 @@
+model = "qwen2.5-coder:7b"
+ollama_base_url = "http://localhost:11434"
+approval_mode = "prompt"
+max_context_bytes = 120000
+shell_timeout_seconds = 60
