@@ -1,3 +1,6 @@
+//! SQLite-backed persistence for sessions, messages, approvals, and other
+//! agent runtime records, including schema initialization.
+
 use std::path::Path;
 
 use chrono::{DateTime, Utc};

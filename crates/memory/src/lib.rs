@@ -1,3 +1,6 @@
+//! Memory data models and simple search helpers for storing reusable agent
+//! facts, preferences, and summaries.
+
 use std::path::PathBuf;
 
 use chrono::{DateTime, Utc};

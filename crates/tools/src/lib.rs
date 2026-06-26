@@ -1,3 +1,6 @@
+//! Tool safety types and workspace-scoped helpers for file reads, directory
+//! listing, shell execution, approvals, and output truncation.
+
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 

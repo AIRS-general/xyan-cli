@@ -1,3 +1,5 @@
+import? "Justfile.local"
+
 fmt:
     cargo fmt --all
 

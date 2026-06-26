@@ -1,3 +1,6 @@
+//! Minimal terminal UI shell for the MVP, including transcript rendering,
+//! composer input, and basic keyboard handling.
+
 use std::io;
 
 use crossterm::event::{self, Event, KeyCode, KeyModifiers};

@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-Xyan is a personal local AI coding agent built as a Rust 2024 workspace. It uses a terminal TUI (ratatui + crossterm) with Ollama as the local model backend. Every mutating action (file writes, shell commands) requires explicit user approval.
+Xyan is a personal local AI coding agent built as a Rust 2024 workspace. It uses a terminal TUI (ratatui + crossterm) with llama.cpp as the local model backend. Every mutating action (file writes, shell commands) requires explicit user approval.
 
 **Reference codebase (not a fork):** `/Users/zefang/Documents/resources/codex` — Codex's Rust stack inspired the architecture, but Xyan is a standalone project.
 
@@ -20,7 +20,7 @@ xyan/
 │   ├── cli/            # xyan-cli — binary "xyan", CLI parsing, launch modes
 │   ├── config/         # xyan-config — TOML config loading, precedence, paths
 │   ├── core/           # xyan-core — agent loop, ModelProvider trait, types
-│   ├── llm/            # xyan-llm — Ollama streaming provider
+│   ├── llm/            # xyan-llm — llama.cpp streaming provider
 │   ├── tools/          # xyan-tools — tool primitives, safety, approval types
 │   ├── state/          # xyan-state — SQLite schema, migrations, persistence
 │   ├── memory/         # xyan-memory — higher-level agent recall
@@ -55,7 +55,7 @@ tokio, clap, ratatui, crossterm, reqwest, serde/serde_json, toml, sqlx (SQLite),
 
 4. **Shell commands** run via `/bin/zsh -lc` with the workspace as cwd, bounded output capture, 60s default timeout, and stdout/stderr truncation.
 
-5. **Config precedence:** CLI flags > workspace `.xyan/config.toml` > global `~/.xyan/config.toml` > `OLLAMA_MODEL` env > hardcoded fallback.
+5. **Config precedence:** CLI flags > workspace `.xyan/config.toml` > global `~/.xyan/config.toml` > `XYAN_MODEL` env > hardcoded fallback.
 
 6. **Crate naming:** short directory names under `crates/`, but Cargo package names prefixed with `xyan-` so build output and future publishing are unambiguous.
 
@@ -87,10 +87,22 @@ xyan config path              # print global config path
 ```toml
 # ~/.xyan/config.toml or .xyan/config.toml
 model = "qwen2.5-coder:7b"
-ollama_base_url = "http://localhost:11434"
+llama_base_url = "http://localhost:8080"
 approval_mode = "prompt"
 max_context_bytes = 120000
 shell_timeout_seconds = 60
 ```
 
-Model selection order: CLI `--model` → config file → `OLLAMA_MODEL` env → `qwen2.5-coder:7b`.
+Model selection order: CLI `--model` → config file → `XYAN_MODEL` env → `qwen2.5-coder:7b`.
+
+## External Resources
+
+When building features, check the following external resources first. Prefer open-source references when possible.
+
+Codex source code: `/Users/zefang/Documents/resources/codex` (License: Apache-2.0)
+Claude code source code: `/Users/zefang/Documents/resources/claude-code` (License: Anthropic Commercial Terms of Service)
+Hermes source code: `/Users/zefang/Documents/resources/hermes-agent` (License: MIT)
+OpenCode: `/Users/zefang/Documents/resources/opencode` (License: MIT)
+Kimi CLI: `/Users/zefang/Documents/resources/kimi-cli` (License: Apache-2.0)
+Gemini CLI: `/Users/zefang/Documents/resources/gemini-cli` (License: Apache-2.0)
+Aider: `/Users/zefang/Documents/resources/aider` (License: Apache-2.0)

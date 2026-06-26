@@ -1,3 +1,6 @@
+//! Core agent abstractions and execution flow, including chat protocol types,
+//! session state, the model provider trait, and prompt execution.
+
 use std::future::Future;
 use std::pin::Pin;
 
