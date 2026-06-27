@@ -9,11 +9,13 @@ use sqlx::{SqlitePool, sqlite::SqliteConnectOptions};
 use uuid::Uuid;
 
 #[derive(Debug, Clone)]
+/// Wraps the SQLite connection pool used for durable agent state.
 pub struct StateStore {
     pool: SqlitePool,
 }
 
 impl StateStore {
+    /// Opens or creates the SQLite database at the given path and runs schema setup.
     pub async fn open(path: impl AsRef<Path>) -> anyhow::Result<Self> {
         let options = SqliteConnectOptions::new()
             .filename(path)
@@ -24,6 +26,7 @@ impl StateStore {
         Ok(store)
     }
 
+    /// Applies the built-in schema statements needed by the current store version.
     pub async fn migrate(&self) -> anyhow::Result<()> {
         for statement in MIGRATIONS {
             sqlx::query(statement).execute(&self.pool).await?;
@@ -31,6 +34,7 @@ impl StateStore {
         Ok(())
     }
 
+    /// Creates a new session record for the provided workspace root.
     pub async fn create_session(&self, workspace_root: &str) -> anyhow::Result<Uuid> {
         let id = Uuid::new_v4();
         sqlx::query(
@@ -45,6 +49,7 @@ impl StateStore {
         Ok(id)
     }
 
+    /// Persists one chat message for an existing session.
     pub async fn insert_message(
         &self,
         session_id: Uuid,
@@ -64,10 +69,15 @@ impl StateStore {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+/// Summarizes a stored session for listing and resume workflows.
 pub struct SessionSummary {
+    /// Identifies the session.
     pub id: Uuid,
+    /// Stores the workspace associated with the session.
     pub workspace_root: String,
+    /// Records when the session was created.
     pub created_at: DateTime<Utc>,
+    /// Records when the session was last updated.
     pub updated_at: DateTime<Utc>,
 }
 

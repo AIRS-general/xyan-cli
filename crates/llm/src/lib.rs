@@ -9,12 +9,14 @@ use serde::{Deserialize, Serialize};
 use xyan_core::{ChatMessage, ChatRequest, ChatRole, ChatStream, ModelEvent, ModelProvider};
 
 #[derive(Debug, Clone)]
+/// Implements the `ModelProvider` trait against a llama.cpp-compatible API.
 pub struct LlamaCppProvider {
     client: Client,
     base_url: String,
 }
 
 impl LlamaCppProvider {
+    /// Creates a provider pointed at the given llama.cpp server base URL.
     pub fn new(base_url: impl Into<String>) -> Self {
         Self {
             client: Client::new(),

@@ -7,30 +7,46 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+/// Default model identifier used when no override or config value is present.
 pub const DEFAULT_MODEL: &str = "qwen2.5-coder:7b";
+/// Default llama.cpp-compatible server endpoint used by the provider layer.
 pub const DEFAULT_LLAMA_BASE_URL: &str = "http://localhost:8080";
+/// Default upper bound for how much context is collected for a prompt.
 pub const DEFAULT_MAX_CONTEXT_BYTES: usize = 120_000;
+/// Default shell timeout, in seconds, for tool execution.
 pub const DEFAULT_SHELL_TIMEOUT_SECONDS: u64 = 60;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+/// Controls when tool execution requires an explicit user decision.
 pub enum ApprovalMode {
+    /// Prompts the user before allowing any mutating action to proceed.
     Prompt,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Stores the fully resolved runtime configuration for the agent.
 pub struct Config {
+    /// Selects the model identifier passed to the active provider.
     pub model: String,
+    /// Points at the base URL of the local llama.cpp-compatible server.
     pub llama_base_url: String,
+    /// Optionally overrides the workspace root used by tools and state.
     pub workspace_root: Option<PathBuf>,
+    /// Defines how approval gates are enforced for mutating actions.
     pub approval_mode: ApprovalMode,
+    /// Caps how much workspace context is sent to the model at once.
     pub max_context_bytes: usize,
+    /// Limits shell command execution time before the process is aborted.
     pub shell_timeout_seconds: u64,
 }
 
 #[derive(Debug, Clone, Default)]
+/// Holds one-shot CLI overrides applied before falling back to config files.
 pub struct ConfigOverrides {
+    /// Overrides the configured model for the current invocation only.
     pub model: Option<String>,
+    /// Overrides the workspace root for the current invocation only.
     pub workspace_root: Option<PathBuf>,
 }
 
@@ -45,6 +61,14 @@ struct PartialConfig {
 }
 
 impl Config {
+    /// Loads configuration using the project's documented precedence rules.
+    ///
+    /// Precedence order:
+    /// 1. CLI overrides
+    /// 2. Workspace config
+    /// 3. Global config
+    /// 4. `XYAN_MODEL`
+    /// 5. Built-in defaults
     pub fn load(overrides: ConfigOverrides) -> anyhow::Result<Self> {
         let home_config = read_optional_config(&global_config_path())?;
         let workspace_config = read_optional_config(&workspace_config_path()?)?;
@@ -75,6 +99,7 @@ impl Config {
     }
 }
 
+/// Returns the path of the user's global Xyan config file.
 pub fn global_config_path() -> PathBuf {
     home_dir()
         .unwrap_or_else(|| PathBuf::from("."))
@@ -82,10 +107,12 @@ pub fn global_config_path() -> PathBuf {
         .join("config.toml")
 }
 
+/// Returns the path of the workspace-local Xyan config file.
 pub fn workspace_config_path() -> anyhow::Result<PathBuf> {
     Ok(env::current_dir()?.join(".xyan").join("config.toml"))
 }
 
+/// Returns the path of the default log file used by the CLI.
 pub fn log_file_path() -> PathBuf {
     home_dir()
         .unwrap_or_else(|| PathBuf::from("."))

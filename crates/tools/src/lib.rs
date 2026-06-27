@@ -8,44 +8,71 @@ use serde::{Deserialize, Serialize};
 use tokio::process::Command;
 use tokio::time;
 
+/// Default maximum number of bytes returned from tool output capture.
 pub const DEFAULT_OUTPUT_LIMIT: usize = 24_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// Classifies tools by their safety level and approval requirements.
 pub enum ToolSafety {
+    /// Indicates a read-only action that can run immediately.
     ReadOnly,
+    /// Indicates a workspace-confined write that requires approval.
     WorkspaceWrite,
+    /// Indicates a shell command execution that requires approval.
     ShellCommand,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// Captures the user's decision for a pending approval request.
 pub enum ApprovalDecision {
+    /// Allows the pending action to execute.
     Approved,
+    /// Rejects the pending action.
     Denied,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+/// Describes a mutating tool action that must be approved by the user.
 pub struct ApprovalRequest {
+    /// Names the tool requesting approval.
     pub tool_name: String,
+    /// Stores the exact command or write action being proposed.
     pub exact_action: String,
+    /// Lists files that may be changed by the tool, when known.
     pub target_files: Vec<PathBuf>,
+    /// Records the working directory from which the tool would run.
     pub working_directory: PathBuf,
+    /// Summarizes the main risk in user-facing language.
     pub risk_label: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+/// Represents the normalized result returned by a tool invocation.
 pub struct ToolResult {
+    /// Indicates whether the tool completed successfully.
     pub success: bool,
+    /// Stores the captured textual output from the tool.
     pub output: String,
 }
 
+/// Provides shared metadata implemented by concrete tool types.
 pub trait Tool {
+    /// Declares the input payload type accepted by the tool.
     type Input;
 
+    /// Returns the stable tool name used in logs and approvals.
     fn name(&self) -> &'static str;
+    /// Returns a short human-readable description of the tool.
     fn description(&self) -> &'static str;
+    /// Returns the tool's safety classification.
     fn safety(&self) -> ToolSafety;
 }
 
+/// Verifies that a path stays within the active workspace root.
+///
+/// Relative paths are resolved against `workspace_root`. Absolute paths are
+/// accepted only when their parent directory remains inside the canonicalized
+/// workspace root.
 pub fn ensure_within_workspace(workspace_root: &Path, path: &Path) -> anyhow::Result<PathBuf> {
     let root = workspace_root.canonicalize()?;
     let candidate = if path.is_absolute() {
@@ -67,6 +94,7 @@ pub fn ensure_within_workspace(workspace_root: &Path, path: &Path) -> anyhow::Re
     Ok(candidate)
 }
 
+/// Reads a UTF-8 text file from the workspace and truncates the output.
 pub async fn read_file(
     workspace_root: &Path,
     path: &Path,
@@ -80,6 +108,7 @@ pub async fn read_file(
     })
 }
 
+/// Lists the direct contents of a workspace directory.
 pub async fn list_directory(workspace_root: &Path, path: &Path) -> anyhow::Result<ToolResult> {
     let path = ensure_within_workspace(workspace_root, path)?;
     let mut entries = tokio::fs::read_dir(&path).await?;
@@ -99,6 +128,7 @@ pub async fn list_directory(workspace_root: &Path, path: &Path) -> anyhow::Resul
     })
 }
 
+/// Runs a shell command in the workspace and captures combined output.
 pub async fn shell_command(
     workspace_root: &Path,
     command: &str,
@@ -123,6 +153,7 @@ pub async fn shell_command(
     })
 }
 
+/// Builds an approval request for a shell command that has not run yet.
 pub fn shell_approval_request(workspace_root: &Path, command: &str) -> ApprovalRequest {
     ApprovalRequest {
         tool_name: "shell_command".to_string(),
@@ -133,6 +164,7 @@ pub fn shell_approval_request(workspace_root: &Path, command: &str) -> ApprovalR
     }
 }
 
+/// Returns the standard result used when the user rejects an action.
 pub fn denied_result() -> ToolResult {
     ToolResult {
         success: false,
@@ -140,6 +172,7 @@ pub fn denied_result() -> ToolResult {
     }
 }
 
+/// Truncates a string to the provided byte limit and appends a marker.
 pub fn truncate(value: &str, limit: usize) -> String {
     if value.len() <= limit {
         return value.to_string();

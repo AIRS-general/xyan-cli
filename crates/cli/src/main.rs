@@ -10,48 +10,53 @@ use xyan_config::{Config, ConfigOverrides, global_config_path, log_file_path};
 use xyan_core::Agent;
 use xyan_llm::LlamaCppProvider;
 
-// Top-level CLI definition for the `xyan` binary.
-// Global flags declared here are available to every subcommand.
+/// Defines the top-level CLI surface for the `xyan` binary.
+///
+/// Global flags declared here are available to every subcommand.
 #[derive(Debug, Parser)]
 #[command(name = "xyan", version, about = "Local AI agent")]  // command from clap
 struct Cli {
-    // Overrides the configured model for this invocation only.
+    /// Overrides the configured model for this invocation only.
     #[arg(long, global = true)]
     model: Option<String>,
 
-    // Overrides the workspace root used by the agent and tools.
+    /// Overrides the workspace root used by the agent and tools.
     #[arg(long, global = true)]
     workspace_root: Option<PathBuf>,
 
-    // Optional subcommand. If omitted, the program starts the interactive TUI.
+    /// Selects a non-default execution mode.
+    ///
+    /// If omitted, the program starts the interactive TUI.
     #[command(subcommand)]
     command: Option<Command>,
 }
 
-// Supported top-level commands for the CLI binary.
+/// Enumerates the supported top-level CLI subcommands.
 #[derive(Debug, Subcommand)]
 enum Command {
-    // Runs a single non-interactive prompt and prints the model output.
+    /// Runs a single non-interactive prompt and prints the model output.
     Exec {
+        /// Contains the user prompt sent to the model.
         prompt: String,
     },
-    // Intended to restore a previous session by ID.
+    /// Intended to restore a previous session by ID.
     Resume {
+        /// Identifies the session to restore.
         session_id: String,
     },
-    // Intended to list saved sessions.
+    /// Intended to list saved sessions.
     Sessions,
-    // Namespaces configuration-related utility commands.
+    /// Namespaces configuration-related utility commands.
     Config {
         #[command(subcommand)]
         command: ConfigCommand,
     },
 }
 
-// Nested subcommands under `xyan config`.
+/// Enumerates utility commands under `xyan config`.
 #[derive(Debug, Subcommand)]
 enum ConfigCommand {
-    // Prints the location of the global config file.
+    /// Prints the location of the global config file.
     Path,
 }
 
@@ -101,6 +106,7 @@ async fn main() -> anyhow::Result<()> {
     }
 }
 
+/// Runs a single prompt through the agent without starting the TUI.
 async fn exec(config: Config, prompt: String) -> anyhow::Result<()> {
     // Build the concrete model provider using the configured llama.cpp base URL.
     let provider = LlamaCppProvider::new(config.llama_base_url);
@@ -116,6 +122,7 @@ async fn exec(config: Config, prompt: String) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Initializes tracing with a best-effort file sink and stderr fallback.
 fn init_logging() -> anyhow::Result<()> {
     // Determine the log file path managed by the config crate.
     let path = log_file_path();
@@ -127,10 +134,10 @@ fn init_logging() -> anyhow::Result<()> {
     let file = path.parent().and_then(|parent| {
         fs::create_dir_all(parent).ok()?;
         OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&path)
-            .ok()
+            .create(true)  // Create the file if it doesn't exist
+            .append(true)  // Open in append mode to preserve existing content
+            .open(&path)  // Attempt to open the file
+            .ok()  // If the open operation fails, return None
     });
 
     if let Some(file) = file {

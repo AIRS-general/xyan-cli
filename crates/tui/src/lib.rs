@@ -11,12 +11,14 @@ use ratatui::layout::{Constraint, Direction, Layout};
 use ratatui::widgets::{Block, Borders, Paragraph};
 
 #[derive(Debug, Default)]
+/// Owns the minimal terminal UI state for the interactive MVP.
 pub struct TuiApp {
     composer: String,
     transcript: Vec<String>,
 }
 
 impl TuiApp {
+    /// Starts the terminal UI event loop and renders until the user exits.
     pub fn run(&mut self) -> anyhow::Result<()> {
         enable_raw_mode()?;
         let mut terminal = Terminal::new(CrosstermBackend::new(io::stdout()))?;
