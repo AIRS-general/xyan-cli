@@ -48,6 +48,7 @@ enum Command {
     Sessions,
     /// Namespaces configuration-related utility commands.
     Config {
+        /// Selects the specific configuration utility to run.
         #[command(subcommand)]
         command: ConfigCommand,
     },
@@ -60,6 +61,11 @@ enum ConfigCommand {
     Path,
 }
 
+/// Parses CLI input, loads configuration, initializes logging, and dispatches
+/// into the selected execution mode.
+///
+/// If the user supplies a subcommand, this entrypoint runs the corresponding
+/// non-interactive flow. Without a subcommand, it launches the interactive TUI.
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     // Parse CLI flags and subcommands from the current process arguments.
@@ -92,6 +98,7 @@ async fn main() -> anyhow::Result<()> {
             Ok(())
         }
         Some(Command::Config {
+            // xyan config path
             command: ConfigCommand::Path,
         }) => {
             // Print the resolved global config path for discovery/debugging.
@@ -107,6 +114,10 @@ async fn main() -> anyhow::Result<()> {
 }
 
 /// Runs a single prompt through the agent without starting the TUI.
+///
+/// This is the implementation behind `xyan exec`. It constructs the concrete
+/// model provider from the resolved configuration, executes one prompt/response
+/// cycle, and writes the final model output to stdout.
 async fn exec(config: Config, prompt: String) -> anyhow::Result<()> {
     // Build the concrete model provider using the configured llama.cpp base URL.
     let provider = LlamaCppProvider::new(config.llama_base_url);
@@ -123,6 +134,11 @@ async fn exec(config: Config, prompt: String) -> anyhow::Result<()> {
 }
 
 /// Initializes tracing with a best-effort file sink and stderr fallback.
+///
+/// The logger first tries to create and open the configured log file. If that
+/// succeeds, tracing writes structured logs there without ANSI color codes. If
+/// file setup fails, tracing still starts and falls back to the default stderr
+/// writer so logging remains available.
 fn init_logging() -> anyhow::Result<()> {
     // Determine the log file path managed by the config crate.
     let path = log_file_path();
@@ -151,7 +167,7 @@ fn init_logging() -> anyhow::Result<()> {
             .init();
     } else {
         // Fallback path: still enable tracing, but use the subscriber's
-        // default writer so logging continues even if file setup fails.
+        // default writer (to stderr) so logging continues even if file setup fails.
         tracing_subscriber::fmt()
             .with_env_filter(EnvFilter::from_default_env())
             .with_ansi(false)

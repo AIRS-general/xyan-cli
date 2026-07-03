@@ -4,8 +4,6 @@
 
 Xyan is a personal local AI coding agent built as a Rust 2024 workspace. It uses a terminal TUI (ratatui + crossterm) with llama.cpp as the local model backend. Every mutating action (file writes, shell commands) requires explicit user approval.
 
-**Reference codebase (not a fork):** `/Users/zefang/Documents/resources/codex` — Codex's Rust stack inspired the architecture, but Xyan is a standalone project.
-
 ## Architecture
 
 ```
@@ -94,15 +92,3 @@ shell_timeout_seconds = 60
 ```
 
 Model selection order: CLI `--model` → config file → `XYAN_MODEL` env → `qwen2.5-coder:7b`.
-
-## External Resources
-
-When building features, check the following external resources first. Prefer open-source references when possible.
-
-Codex source code: `/Users/zefang/Documents/resources/codex` (License: Apache-2.0)
-Claude code source code: `/Users/zefang/Documents/resources/claude-code` (License: Anthropic Commercial Terms of Service)
-Hermes source code: `/Users/zefang/Documents/resources/hermes-agent` (License: MIT)
-OpenCode: `/Users/zefang/Documents/resources/opencode` (License: MIT)
-Kimi CLI: `/Users/zefang/Documents/resources/kimi-cli` (License: Apache-2.0)
-Gemini CLI: `/Users/zefang/Documents/resources/gemini-cli` (License: Apache-2.0)
-Aider: `/Users/zefang/Documents/resources/aider` (License: Apache-2.0)

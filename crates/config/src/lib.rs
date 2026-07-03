@@ -51,6 +51,10 @@ pub struct ConfigOverrides {
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
+/// Represents a partially specified config file before defaults are applied.
+///
+/// Each field is optional so global and workspace TOML files can be parsed
+/// independently and then merged according to the crate's precedence rules.
 struct PartialConfig {
     model: Option<String>,
     llama_base_url: Option<String>,
@@ -70,9 +74,12 @@ impl Config {
     /// 4. `XYAN_MODEL`
     /// 5. Built-in defaults
     pub fn load(overrides: ConfigOverrides) -> anyhow::Result<Self> {
+        // Load global config
         let home_config = read_optional_config(&global_config_path())?;
+        // Load workspace config
         let workspace_config = read_optional_config(&workspace_config_path()?)?;
 
+        // Merge global and workspace config
         let merged = merge_partial(home_config, workspace_config);
         let env_model = env::var("XYAN_MODEL")
             .ok()
@@ -121,10 +128,23 @@ pub fn log_file_path() -> PathBuf {
         .join("xyan.log")
 }
 
+/// Returns the current user's home directory from the `HOME` environment
+/// variable when available.
+///
+/// This helper preserves non-UTF-8 paths by reading the value as an OS-native
+/// string before converting it into a [`PathBuf`].
 fn home_dir() -> Option<PathBuf> {
+    // Read the user's HOME environment variable if it is available.
+    // `var_os` returns an OS-native string so non-UTF-8 paths are preserved.
+    // .map(PathBuf::from) converts `Option<OsString>` into `Option<PathBuf>`
     env::var_os("HOME").map(PathBuf::from)
 }
 
+/// Reads a TOML config file if it exists, otherwise returns an empty
+/// [`PartialConfig`].
+///
+/// Missing files are treated as "no overrides" rather than errors so callers
+/// can apply the normal precedence chain across optional config locations.
 fn read_optional_config(path: &Path) -> anyhow::Result<PartialConfig> {
     if !path.exists() {
         return Ok(PartialConfig::default());
@@ -134,6 +154,10 @@ fn read_optional_config(path: &Path) -> anyhow::Result<PartialConfig> {
     Ok(toml::from_str(&content)?)
 }
 
+/// Merges two partial configurations, giving precedence to `override_config`.
+///
+/// For each field, a value from `override_config` wins when present; otherwise
+/// the corresponding value from `base` is preserved.
 fn merge_partial(base: PartialConfig, override_config: PartialConfig) -> PartialConfig {
     PartialConfig {
         model: override_config.model.or(base.model),

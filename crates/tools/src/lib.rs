@@ -75,12 +75,17 @@ pub trait Tool {
 /// workspace root.
 pub fn ensure_within_workspace(workspace_root: &Path, path: &Path) -> anyhow::Result<PathBuf> {
     let root = workspace_root.canonicalize()?;
+
+    // normalizes a path into a single PathBuf called candidate
+    //  If path is already an absolute path like "/tmp/a.txt" , use it as-is.
+    //  If path is relative like "src/main.rs" , attach it to workspace_root.
     let candidate = if path.is_absolute() {
         path.to_path_buf()
     } else {
         workspace_root.join(path)
     };
 
+    // compute a safe, normalized parent dir
     let parent = candidate
         .parent()
         .unwrap_or(workspace_root)
@@ -94,7 +99,18 @@ pub fn ensure_within_workspace(workspace_root: &Path, path: &Path) -> anyhow::Re
     Ok(candidate)
 }
 
-/// Reads a UTF-8 text file from the workspace and truncates the output.
+/// Reads a UTF-8 text file from the workspace and returns truncated contents.
+///
+/// `workspace_root` defines the workspace boundary used to validate `path`.
+/// `path` may be absolute or relative, but it must resolve inside the
+/// workspace. `limit` controls the maximum number of bytes returned in
+/// `ToolResult::output`; longer content is truncated with a marker.
+///
+/// Returns a successful [`ToolResult`] containing the file contents when the
+/// path is valid and the file can be read as UTF-8 text.
+///
+/// Returns an error if the path escapes the workspace root, the file cannot be
+/// accessed, or the contents are not valid UTF-8.
 pub async fn read_file(
     workspace_root: &Path,
     path: &Path,
@@ -109,6 +125,18 @@ pub async fn read_file(
 }
 
 /// Lists the direct contents of a workspace directory.
+///
+/// `workspace_root` defines the workspace boundary used to validate `path`.
+/// `path` may be absolute or relative, but it must resolve inside the
+/// workspace and refer to a readable directory.
+///
+/// Returns a successful [`ToolResult`] whose `output` contains one entry per
+/// line. Directory names are suffixed with `/` to distinguish them from files.
+/// Only the immediate children of `path` are listed; this function does not
+/// recurse into subdirectories.
+///
+/// Returns an error if the path escapes the workspace root, the directory
+/// cannot be accessed, or directory metadata cannot be read.
 pub async fn list_directory(workspace_root: &Path, path: &Path) -> anyhow::Result<ToolResult> {
     let path = ensure_within_workspace(workspace_root, path)?;
     let mut entries = tokio::fs::read_dir(&path).await?;
@@ -129,21 +157,41 @@ pub async fn list_directory(workspace_root: &Path, path: &Path) -> anyhow::Resul
 }
 
 /// Runs a shell command in the workspace and captures combined output.
+///
+/// `workspace_root` becomes the working directory for the command. `command` is
+/// executed through `/bin/zsh -lc`, which allows standard shell syntax such as
+/// quoting, pipes, and environment-variable expansion. `timeout_seconds`
+/// defines how long the command may run before the future returns an error, and
+/// `output_limit` caps the size of the captured output returned in
+/// [`ToolResult::output`].
+///
+/// Returns a successful [`ToolResult`] whether or not the command exits with a
+/// zero status. In that case, `ToolResult::success` reflects the process exit
+/// status and `ToolResult::output` contains the combined stdout and stderr,
+/// truncated when necessary.
+///
+/// Returns an error if the process cannot be spawned or if it does not finish
+/// before the timeout expires.
 pub async fn shell_command(
     workspace_root: &Path,
     command: &str,
     timeout_seconds: u64,
     output_limit: usize,
 ) -> anyhow::Result<ToolResult> {
+    // Run the command through zsh so callers can use normal shell syntax.
     let child = Command::new("/bin/zsh")
         .arg("-lc")
         .arg(command)
         .current_dir(workspace_root)
+        // Ensure the subprocess is terminated if the future is dropped early.
         .kill_on_drop(true)
         .output();
 
+    // `timeout(...).await??` first resolves the timeout result and then the
+    // process I/O result.
     let output = time::timeout(Duration::from_secs(timeout_seconds), child).await??;
     let mut combined = String::new();
+    // Preserve both streams in a single user-facing output string.
     combined.push_str(&String::from_utf8_lossy(&output.stdout));
     combined.push_str(&String::from_utf8_lossy(&output.stderr));
 
@@ -153,7 +201,16 @@ pub async fn shell_command(
     })
 }
 
-/// Builds an approval request for a shell command that has not run yet.
+/// Builds an approval request describing a shell command before execution.
+///
+/// `workspace_root` becomes the working directory shown to the user during
+/// approval, and `command` is recorded as the exact action that would run if
+/// approved.
+///
+/// The returned [`ApprovalRequest`] marks the action as `shell_command`,
+/// leaves `target_files` empty because an arbitrary shell command may affect
+/// unknown paths, and assigns a risk label explaining that the command can run
+/// with general shell access.
 pub fn shell_approval_request(workspace_root: &Path, command: &str) -> ApprovalRequest {
     ApprovalRequest {
         tool_name: "shell_command".to_string(),
@@ -164,7 +221,11 @@ pub fn shell_approval_request(workspace_root: &Path, command: &str) -> ApprovalR
     }
 }
 
-/// Returns the standard result used when the user rejects an action.
+/// Returns the standard tool result used when the user denies approval.
+///
+/// The returned [`ToolResult`] consistently marks the operation as unsuccessful
+/// and includes a fixed message indicating that execution stopped because the
+/// user declined the requested action.
 pub fn denied_result() -> ToolResult {
     ToolResult {
         success: false,
@@ -173,6 +234,14 @@ pub fn denied_result() -> ToolResult {
 }
 
 /// Truncates a string to the provided byte limit and appends a marker.
+///
+/// If `value` already fits within `limit` bytes, this returns it unchanged.
+/// Otherwise the function keeps the first `limit` bytes, appends
+/// `"\n[truncated]"`, and returns the combined string.
+///
+/// This helper is intended for bounded tool output. Because the cutoff uses a
+/// byte index, callers should ensure `limit` is compatible with the UTF-8
+/// contents being truncated.
 pub fn truncate(value: &str, limit: usize) -> String {
     if value.len() <= limit {
         return value.to_string();

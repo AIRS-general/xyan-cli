@@ -9,5 +9,8 @@ target/
 .vscode/
 
 # project
+.trae
+.claude
 docs/plans
-justfile.local
+Justfile.local
+AGENTS.local.md

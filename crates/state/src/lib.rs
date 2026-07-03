@@ -11,11 +11,17 @@ use uuid::Uuid;
 #[derive(Debug, Clone)]
 /// Wraps the SQLite connection pool used for durable agent state.
 pub struct StateStore {
+    /// Shared async connection pool used by all persistence operations.
     pool: SqlitePool,
 }
 
 impl StateStore {
-    /// Opens or creates the SQLite database at the given path and runs schema setup.
+    /// Opens or creates the SQLite database at the given path and runs schema
+    /// setup.
+    ///
+    /// The returned store is ready for use immediately because this function
+    /// establishes the connection pool and applies all built-in migrations
+    /// before returning.
     pub async fn open(path: impl AsRef<Path>) -> anyhow::Result<Self> {
         let options = SqliteConnectOptions::new()
             .filename(path)
@@ -26,7 +32,12 @@ impl StateStore {
         Ok(store)
     }
 
-    /// Applies the built-in schema statements needed by the current store version.
+    /// Applies the built-in schema statements needed by the current store
+    /// version.
+    ///
+    /// Each SQL statement in [`MIGRATIONS`] is executed in order. The schema
+    /// uses `create table if not exists`, so rerunning migration is safe during
+    /// normal startup.
     pub async fn migrate(&self) -> anyhow::Result<()> {
         for statement in MIGRATIONS {
             sqlx::query(statement).execute(&self.pool).await?;
@@ -35,6 +46,9 @@ impl StateStore {
     }
 
     /// Creates a new session record for the provided workspace root.
+    ///
+    /// The session ID is generated locally, and both creation and update
+    /// timestamps are initialized to the current UTC time.
     pub async fn create_session(&self, workspace_root: &str) -> anyhow::Result<Uuid> {
         let id = Uuid::new_v4();
         sqlx::query(
@@ -50,6 +64,8 @@ impl StateStore {
     }
 
     /// Persists one chat message for an existing session.
+    ///
+    /// A fresh message ID and creation timestamp are generated for each insert.
     pub async fn insert_message(
         &self,
         session_id: Uuid,
@@ -81,6 +97,10 @@ pub struct SessionSummary {
     pub updated_at: DateTime<Utc>,
 }
 
+/// Ordered SQL schema statements applied when initializing a store.
+///
+/// These statements define the baseline tables required for sessions,
+/// messages, tool calls, approvals, and related runtime records.
 const MIGRATIONS: &[&str] = &[
     "create table if not exists workspaces (
         id text primary key,

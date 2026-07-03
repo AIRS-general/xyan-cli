@@ -1,7 +1,7 @@
 //! Core agent abstractions and execution flow, including chat protocol types,
 //! session state, the model provider trait, and prompt execution.
 
-use std::future::Future;
+use std::future::future;
 use std::pin::Pin;
 
 use futures_core::Stream;
@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 /// Boxes the asynchronous stream of model events returned by a provider.
+// type alias: a heap-allocated stream of `ModelEvent`s that is safe to move across threads
 pub type ChatStream = Pin<Box<dyn Stream<Item = ModelEvent> + Send>>;
 
 /// Defines the async chat streaming contract implemented by model backends.
@@ -18,6 +19,8 @@ pub type ChatStream = Pin<Box<dyn Stream<Item = ModelEvent> + Send>>;
 /// events, typically a sequence of text deltas followed by completion.
 pub trait ModelProvider: Send + Sync {
     /// Starts a streaming chat request for the supplied conversation state.
+    // the return type is a heap-allocated stream of model events that is safe to move
+    //   across threads. It cannot live longer than self.
     fn stream_chat<'a>(
         &'a self,
         request: ChatRequest,
@@ -77,6 +80,8 @@ pub struct AgentSession {
 }
 
 impl Default for AgentSession {
+    /// Creates a fresh session with a new ID and the default system prompt
+    /// inserted as the first message.
     fn default() -> Self {
         Self {
             id: Uuid::new_v4(),
@@ -90,8 +95,11 @@ impl Default for AgentSession {
 
 /// Coordinates prompt execution, session state, and model streaming.
 pub struct Agent<P> {
+    /// Provides the backend-specific streaming chat implementation.
     provider: P,
+    /// Stores the configured model identifier used for each request.
     model: String,
+    /// Holds the in-memory conversation transcript for the current session.
     session: AgentSession,
 }
 
@@ -100,6 +108,9 @@ where
     P: ModelProvider,
 {
     /// Creates a new agent backed by the given model provider and model name.
+    ///
+    /// The agent starts with an empty session history except for the default
+    /// system prompt inserted by [`AgentSession::default`].
     pub fn new(provider: P, model: impl Into<String>) -> Self {
         Self {
             provider,
@@ -114,19 +125,24 @@ where
     /// provider, and the final assistant message is stored back into the
     /// session once generation completes.
     pub async fn exec(&mut self, prompt: impl Into<String>) -> anyhow::Result<String> {
+        // Record the user's prompt so the provider sees the latest conversation state.
         self.session.messages.push(ChatMessage {
             role: ChatRole::User,
             content: prompt.into(),
         });
 
+        // Build a request snapshot from the current model selection and message history.
         let request = ChatRequest {
             model: self.model.clone(),
             messages: self.session.messages.clone(),
         };
 
+        // Ask the provider to start streaming model events for this turn.
         let mut stream = self.provider.stream_chat(request).await?;
+        // Accumulate text deltas into the final assistant reply.
         let mut output = String::new();
 
+        // Read streamed events until the provider signals completion or an error occurs.
         while let Some(event) = stream.next().await {
             match event {
                 ModelEvent::AssistantTextDelta(delta) => output.push_str(&delta),
@@ -135,6 +151,7 @@ where
             }
         }
 
+        // Persist the completed assistant message back into the session transcript.
         self.session.messages.push(ChatMessage {
             role: ChatRole::Assistant,
             content: output.clone(),
@@ -145,6 +162,9 @@ where
 }
 
 /// Returns the default system prompt inserted into every new agent session.
+///
+/// This prompt establishes the assistant's baseline behavior before any user
+/// messages are added to the conversation history.
 pub fn system_prompt() -> String {
-    "You are a local coding agent. Be concise, inspect before editing, and ask for approval before mutating files or running shell commands.".to_string()
+    "You are a local AI assistant. Be concise, inspect before editing, and ask for approval before mutating files or running shell commands.".to_string()
 }
